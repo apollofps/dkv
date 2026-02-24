@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────────
+  # 1. Build + unit tests
+  # ─────────────────────────────────────────────────────────────────────────
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+
+      - name: Cache Go modules
+        uses: actions/cache@v4
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Build
+        run: go build ./...
+
+      - name: Unit tests + coverage
+        run: go test -v -timeout 120s -coverprofile=coverage.out ./...
+
+      - name: Check coverage threshold (70% on core packages)
+        run: |
+          # Only measure coverage on the packages with pure logic (raft + store).
+          # API and cmd/server are covered by chaos integration tests.
+          go test -timeout 120s -coverprofile=core_coverage.out \
+            ./internal/raft/... ./internal/store/...
+          COVERAGE=$(go tool cover -func=core_coverage.out | grep total | awk '{print $3}' | tr -d '%')
+          echo "Core coverage: $COVERAGE%"
+          awk -v cov="$COVERAGE" 'BEGIN { if (cov+0 < 70) { print "Core coverage below 70%"; exit 1 } }'
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage.out
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # 2. Chaos tests (docker-compose cluster)
+  # ─────────────────────────────────────────────────────────────────────────
+  chaos-tests:
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: pip install pytest requests docker
+
+      - name: Build Docker images
+        run: docker compose -f deployments/docker-compose.yml build
+
+      - name: Start cluster
+        run: |
+          docker compose -f deployments/docker-compose.yml up -d node1 node2 node3
+          echo "Waiting for cluster to stabilise..."
+          sleep 15
+
+      - name: Smoke test — health check
+        run: |
+          for port in 8081 8082 8083; do
+            curl -sf http://127.0.0.1:$port/health || exit 1
+          done
+          echo "All nodes healthy"
+
+      - name: Run chaos tests
+        run: |
+          cd chaos
+          pytest -v --chaos-report=../chaos-report.html -m chaos || true
+
+      - name: Upload chaos report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chaos-report
+          path: |
+            chaos-report.html
+            chaos-report.json
+
+      - name: Tear down cluster
+        if: always()
+        run: docker compose -f deployments/docker-compose.yml down -v

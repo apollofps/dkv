@@ -1,0 +1,113 @@
+version: "3.9"
+
+networks:
+  dkv-net:
+    driver: bridge
+
+volumes:
+  node1-data:
+  node2-data:
+  node3-data:
+  prometheus-data:
+  grafana-data:
+
+services:
+  node1:
+    build:
+      context: ..
+      dockerfile: deployments/Dockerfile
+    container_name: dkv-node1
+    command:
+      - "-id=node1"
+      - "-raft-addr=node1:7000"
+      - "-http-addr=0.0.0.0:8080"
+      - "-grpc-addr=0.0.0.0:9090"
+      - "-metrics-addr=0.0.0.0:9100"
+      - "-data-dir=/data"
+      - "-bootstrap"
+    ports:
+      - "8081:8080"   # REST
+      - "9091:9090"   # gRPC
+    volumes:
+      - node1-data:/data
+    networks:
+      - dkv-net
+    restart: unless-stopped
+
+  node2:
+    build:
+      context: ..
+      dockerfile: deployments/Dockerfile
+    container_name: dkv-node2
+    command:
+      - "-id=node2"
+      - "-raft-addr=node2:7000"
+      - "-http-addr=0.0.0.0:8080"
+      - "-grpc-addr=0.0.0.0:9090"
+      - "-metrics-addr=0.0.0.0:9100"
+      - "-data-dir=/data"
+      - "-join=node1:8080"
+    ports:
+      - "8082:8080"
+      - "9092:9090"
+    volumes:
+      - node2-data:/data
+    networks:
+      - dkv-net
+    depends_on:
+      - node1
+    restart: unless-stopped
+
+  node3:
+    build:
+      context: ..
+      dockerfile: deployments/Dockerfile
+    container_name: dkv-node3
+    command:
+      - "-id=node3"
+      - "-raft-addr=node3:7000"
+      - "-http-addr=0.0.0.0:8080"
+      - "-grpc-addr=0.0.0.0:9090"
+      - "-metrics-addr=0.0.0.0:9100"
+      - "-data-dir=/data"
+      - "-join=node1:8080"
+    ports:
+      - "8083:8080"
+      - "9093:9090"
+    volumes:
+      - node3-data:/data
+    networks:
+      - dkv-net
+    depends_on:
+      - node1
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: dkv-prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - dkv-net
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: dkv-grafana
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboard.json:/var/lib/grafana/dashboards/dkv.json:ro
+    ports:
+      - "3001:3000"
+    networks:
+      - dkv-net
+    depends_on:
+      - prometheus
+    restart: unless-stopped

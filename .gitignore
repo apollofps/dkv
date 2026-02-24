@@ -1,0 +1,9 @@
+bin/
+*.db
+/tmp/
+chaos/__pycache__/
+chaos/*.pyc
+chaos/chaos-report.html
+chaos/chaos-report.json
+coverage.out
+core_coverage.out

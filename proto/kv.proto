@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package kv;
+
+option go_package = "github.com/apollo/dkv/proto/kvpb";
+
+// KVService exposes all key-value operations.
+service KVService {
+  rpc Put(PutRequest)               returns (PutResponse);
+  rpc Get(GetRequest)               returns (GetResponse);
+  rpc Delete(DeleteRequest)         returns (DeleteResponse);
+  rpc CompareAndSwap(CASRequest)    returns (CASResponse);
+  rpc List(ListRequest)             returns (stream ListItem);  // server-side streaming
+  rpc Health(HealthRequest)         returns (HealthResponse);
+}
+
+// ------- Request / Response types -------
+
+message PutRequest {
+  string key   = 1;
+  bytes  value = 2;
+}
+message PutResponse {
+  bool   ok    = 1;
+  string error = 2;
+}
+
+message GetRequest {
+  string key    = 1;
+  bool   strong = 2; // true = read from leader, false = local (may be stale)
+}
+message GetResponse {
+  bytes  value = 1;
+  bool   found = 2;
+}
+
+message DeleteRequest {
+  string key = 1;
+}
+message DeleteResponse {
+  bool   ok    = 1;
+  string error = 2;
+}
+
+message CASRequest {
+  string key      = 1;
+  bytes  expected = 2;
+  bytes  value    = 3;
+}
+message CASResponse {
+  bool   ok    = 1;
+  string error = 2;
+}
+
+message ListRequest {
+  string prefix = 1;
+}
+message ListItem {
+  string key   = 1;
+  bytes  value = 2;
+}
+
+message HealthRequest {}
+message HealthResponse {
+  string node_id      = 1;
+  string raft_state   = 2;  // leader / follower / candidate / shutdown
+  uint64 raft_term    = 3;
+  uint64 commit_index = 4;
+  string leader_addr  = 5;
+  uint32 peers_count  = 6;
+}

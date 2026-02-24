@@ -1,0 +1,101 @@
+{
+  "title": "DKV Cluster",
+  "uid": "dkv-cluster",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Raft State per Node",
+      "type": "stat",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [
+        {
+          "expr": "dkv_raft_state",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "Follower" }, "1": { "text": "Candidate" }, "2": { "text": "Leader" } } }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "blue", "value": null },
+              { "color": "yellow", "value": 1 },
+              { "color": "green", "value": 2 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Raft Term",
+      "type": "stat",
+      "gridPos": { "x": 6, "y": 0, "w": 4, "h": 4 },
+      "targets": [{ "expr": "max(dkv_raft_term_current)", "legendFormat": "term" }]
+    },
+    {
+      "id": 3,
+      "title": "Keys Total",
+      "type": "stat",
+      "gridPos": { "x": 10, "y": 0, "w": 4, "h": 4 },
+      "targets": [{ "expr": "max(dkv_keys_total)", "legendFormat": "keys" }]
+    },
+    {
+      "id": 4,
+      "title": "Request Rate (req/s)",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 6 },
+      "targets": [
+        {
+          "expr": "sum(rate(dkv_request_total[1m])) by (operation)",
+          "legendFormat": "{{operation}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Request Latency (p50/p95/p99)",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 6 },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(dkv_request_duration_seconds_bucket[1m])) by (le, operation))", "legendFormat": "p50 {{operation}}" },
+        { "expr": "histogram_quantile(0.95, sum(rate(dkv_request_duration_seconds_bucket[1m])) by (le, operation))", "legendFormat": "p95 {{operation}}" },
+        { "expr": "histogram_quantile(0.99, sum(rate(dkv_request_duration_seconds_bucket[1m])) by (le, operation))", "legendFormat": "p99 {{operation}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Error Rate",
+      "type": "timeseries",
+      "gridPos": { "x": 0, "y": 10, "w": 12, "h": 6 },
+      "targets": [
+        {
+          "expr": "sum(rate(dkv_request_total{status=\"error\"}[1m])) by (operation)",
+          "legendFormat": "errors {{operation}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Raft Commit Index",
+      "type": "timeseries",
+      "gridPos": { "x": 12, "y": 10, "w": 12, "h": 6 },
+      "targets": [
+        { "expr": "dkv_raft_commit_index", "legendFormat": "{{instance}}" }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Peers Count",
+      "type": "stat",
+      "gridPos": { "x": 14, "y": 0, "w": 4, "h": 4 },
+      "targets": [{ "expr": "max(dkv_raft_peers_count)", "legendFormat": "peers" }]
+    }
+  ]
+}
